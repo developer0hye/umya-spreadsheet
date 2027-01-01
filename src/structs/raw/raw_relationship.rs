@@ -5,7 +5,6 @@ use crate::structs::WriterManager;
 use crate::structs::XlsxError;
 use crate::writer::driver::*;
 use quick_xml::events::BytesStart;
-use quick_xml::Reader;
 use quick_xml::Writer;
 use std::io;
 use std::io::Cursor;
@@ -80,33 +79,25 @@ impl RawRelationship {
         self
     }
 
-    pub(crate) fn set_attributes<R: std::io::BufRead, A: io::Read + io::Seek>(
-        &mut self,
-        _reader: &mut Reader<R>,
-        e: &BytesStart,
+    pub(crate) fn from_element<A: io::Read + io::Seek>(
+        e: &BytesStart<'_>,
         arv: &mut zip::read::ZipArchive<A>,
         base_path: &str,
-    ) {
-        let Some(id) = get_attribute(e, b"Id") else {
-            return;
-        };
-        let Some(type_val) = get_attribute(e, b"Type") else {
-            return;
-        };
-        let Some(target) = get_attribute(e, b"Target") else {
-            return;
-        };
-        self.set_id(id);
-        self.set_type(type_val);
-        self.set_target(target);
+    ) -> Option<Self> {
+        let mut relationship = Self::default();
+        relationship.set_id(get_attribute(e, b"Id")?);
+        relationship.set_type(get_attribute(e, b"Type")?);
+        relationship.set_target(get_attribute(e, b"Target")?);
         if let Some(v) = get_attribute(e, b"TargetMode") {
-            self.set_target_mode(v);
+            relationship.set_target_mode(v);
         }
-        if self.get_target_mode() != "External" {
-            let target = self.get_target().to_string();
-            self.get_raw_file_mut()
+        if relationship.get_target_mode() != "External" {
+            let target = relationship.get_target().to_string();
+            relationship
+                .get_raw_file_mut()
                 .set_attributes(arv, base_path, &target);
         }
+        Some(relationship)
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {

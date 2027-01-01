@@ -2118,7 +2118,9 @@ fn backslash_paths_tdf131575() {
 #[test]
 fn backslash_paths_tdf76115() {
     let path = std::path::Path::new("./tests/test_files/tdf76115.xlsx");
-    let _book = umya_spreadsheet::reader::xlsx::read(path).unwrap();
+    let book = umya_spreadsheet::reader::xlsx::read(path).unwrap();
+    // Paired workbook links lead to a sheet with an ISO-8859-1 declaration.
+    assert_eq!(book.get_sheet(&0).unwrap().get_value("B1"), "Série");
 }
 
 #[test]

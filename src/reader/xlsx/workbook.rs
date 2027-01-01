@@ -3,7 +3,7 @@ use crate::xml_read_loop;
 use super::driver::*;
 use super::XlsxError;
 use quick_xml::escape;
-use quick_xml::events::Event;
+use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 use std::{io, result};
 
@@ -39,20 +39,7 @@ pub(crate) fn read<R: io::Read + io::Seek>(
                     obj.set_attributes(&mut reader, e);
                     spreadsheet.set_workbook_protection(obj);
                 }
-                b"sheet" => {
-                    let name_value = get_attribute(e, b"name").unwrap();
-                    let sheet_id_value = get_attribute(e, b"sheetId").unwrap();
-                    let r_id_value = get_attribute(e, b"r:id").unwrap();
-                    let state = get_attribute(e, b"state");
-                    let mut worksheet = Worksheet::default();
-                    worksheet.set_name(escape::unescape(&name_value).unwrap());
-                    worksheet.set_sheet_id(sheet_id_value);
-                    worksheet.set_r_id(r_id_value);
-                    if let Some(v) = state {
-                        worksheet.set_state_str(&v);
-                    }
-                    spreadsheet.add_sheet(worksheet);
-                }
+                b"sheet" => add_sheet(&mut spreadsheet, e),
                 b"pivotCache" => {
                     let cache_id = get_attribute(e, b"cacheId").unwrap();
                     let r_id = get_attribute(e, b"r:id").unwrap();
@@ -62,7 +49,9 @@ pub(crate) fn read<R: io::Read + io::Seek>(
             }
         },
         Event::Start(ref e) => {
-            if e.name().into_inner() == b"definedName" {
+            if e.name().into_inner() == b"sheet" {
+                add_sheet(&mut spreadsheet, e);
+            } else if e.name().into_inner() == b"definedName" {
                 let mut obj = DefinedName::default();
                 obj.set_attributes(&mut reader, e);
                 defined_names.push(obj);
@@ -94,4 +83,51 @@ pub(crate) fn read<R: io::Read + io::Seek>(
     }
 
     Ok(spreadsheet)
+}
+
+fn add_sheet(spreadsheet: &mut Spreadsheet, e: &BytesStart<'_>) {
+    let (Some(name), Some(sheet_id), Some(r_id)) = (
+        get_attribute(e, b"name"),
+        get_attribute(e, b"sheetId"),
+        get_attribute(e, b"r:id"),
+    ) else {
+        return;
+    };
+    let mut worksheet = Worksheet::default();
+    worksheet.set_name(escape::unescape(&name).unwrap_or(name.as_str().into()));
+    worksheet.set_sheet_id(sheet_id);
+    worksheet.set_r_id(r_id);
+    if let Some(state) = get_attribute(e, b"state") {
+        worksheet.set_state_str(&state);
+    }
+    spreadsheet.add_sheet(worksheet);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Cursor, Write};
+    use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
+
+    #[test]
+    fn relationship_namespace_reads_sheet_links_in_both_forms() {
+        let xml = format!(
+            r#"<workbook xmlns="{SHEET_MAIN_NS}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+               <sheets>
+                <sheet name="A &amp; B" sheetId="1" r:id="rId1" state="hidden"></sheet>
+                <sheet name="Missing" sheetId="2"></sheet>
+                <sheet name="Visible" sheetId="3" r:id="rId3"/>
+               </sheets>
+               </workbook>"#
+        );
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        zip.start_file(PKG_WORKBOOK, SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(xml.as_bytes()).unwrap();
+        let mut archive = ZipArchive::new(zip.finish().unwrap()).unwrap();
+        let book = read(&mut archive).unwrap();
+        assert_eq!(book.get_sheet_count(), 2);
+        assert_eq!(book.get_sheet_by_name("A & B").unwrap().get_r_id(), "rId1");
+        assert_eq!(book.get_sheet(&1).unwrap().get_r_id(), "rId3");
+    }
 }
