@@ -6,8 +6,11 @@ use crate::structs::WriterManager;
 use crate::structs::XlsxError;
 use crate::writer::driver::*;
 use quick_xml::events::{BytesDecl, Event};
-use quick_xml::Reader;
 use quick_xml::Writer;
+use quick_xml::{
+    name::{Namespace, ResolveResult},
+    NsReader,
+};
 use std::io;
 use std::io::Read;
 use thin_vec::ThinVec;
@@ -80,16 +83,19 @@ impl RawRelationships {
             r.read_to_end(&mut buf).unwrap();
             std::io::Cursor::new(buf)
         };
-        let mut reader = Reader::from_reader(data);
+        let mut reader = NsReader::from_reader(data);
         reader.config_mut().trim_text(true);
 
         xml_read_loop!(
             reader,
-            Event::Empty(ref e) => {
-                if e.name().into_inner() == b"Relationship" {
-                    let mut obj = RawRelationship::default();
-                    obj.set_attributes(&mut reader, e, arv, base_path);
-                    self.add_relationship_list(obj);
+            Event::Start(ref e) | Event::Empty(ref e) => {
+                let (namespace, local_name) = reader.resolver().resolve_element(e.name());
+                if namespace == ResolveResult::Bound(Namespace(REL_NS.as_bytes()))
+                    && local_name.as_ref() == b"Relationship"
+                {
+                    if let Some(obj) = RawRelationship::from_element(e, arv, base_path) {
+                        self.add_relationship_list(obj);
+                    }
                 }
             },
             Event::Eof => break
@@ -136,5 +142,92 @@ impl RawRelationships {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Cursor, Write};
+
+    use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
+
+    use super::*;
+    use crate::helper::const_str::HYPERLINK_NS;
+
+    fn sheet_relationships(xml: &str) -> RawRelationships {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        zip.start_file(
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            SimpleFileOptions::default(),
+        )
+        .unwrap();
+        zip.write_all(xml.as_bytes()).unwrap();
+        let mut archive = ZipArchive::new(zip.finish().unwrap()).unwrap();
+        let mut relationships = RawRelationships::default();
+        assert!(relationships.set_attributes(
+            &mut archive,
+            "xl/worksheets",
+            "_rels/sheet1.xml.rels"
+        ));
+        relationships
+    }
+
+    #[test]
+    fn relationship_namespace_accepts_prefixed_and_paired_sheet_links() {
+        let xml = format!(
+            r#"<Relationships xmlns="{REL_NS}" xmlns:pkg="{REL_NS}">
+            <pkg:Relationship Id="rId1" Type="{HYPERLINK_NS}" TargetMode="External" Target="https://example.org/a"/>
+            <Relationship Id="rId2" Type="{HYPERLINK_NS}" TargetMode="External" Target="https://example.org/b"></Relationship>
+            <pkg:Relationship Id="rId3" Type="{HYPERLINK_NS}" TargetMode="External" Target="https://example.org/c"></pkg:Relationship>
+            </Relationships>"#
+        );
+        let rels = sheet_relationships(&xml);
+        assert_eq!(rels.get_relationship_list().len(), 3);
+        assert_eq!(
+            rels.get_relationship_by_rid("rId1").get_target(),
+            "https://example.org/a"
+        );
+        assert_eq!(
+            rels.get_relationship_by_rid("rId2").get_target(),
+            "https://example.org/b"
+        );
+        assert_eq!(
+            rels.get_relationship_by_rid("rId3").get_target(),
+            "https://example.org/c"
+        );
+    }
+
+    #[test]
+    fn relationship_namespace_obeys_sheet_link_scope() {
+        let xml = format!(
+            r#"<Relationships xmlns="{REL_NS}" xmlns:p="{REL_NS}">
+            <Relationship xmlns="urn:other" Id="foreign" Type="{HYPERLINK_NS}" TargetMode="External" Target="a"/>
+            <p:Relationship xmlns:p="urn:other" Id="shadow" Type="{HYPERLINK_NS}" TargetMode="External" Target="b"/>
+            <p:Relationship Id="rId1" Type="{HYPERLINK_NS}" TargetMode="External" Target="https://example.org/"/>
+            <Relationship Id="rId2" Type="{HYPERLINK_NS}" TargetMode="External" Target="https://example.org/"/>
+            </Relationships>"#
+        );
+        let rels = sheet_relationships(&xml);
+        let ids: Vec<_> = rels
+            .get_relationship_list()
+            .iter()
+            .map(RawRelationship::get_id)
+            .collect();
+        assert_eq!(ids, ["rId1", "rId2"]);
+    }
+
+    #[test]
+    fn relationship_namespace_skips_incomplete_sheet_links() {
+        let xml = format!(
+            r#"<Relationships xmlns="{REL_NS}" xmlns:p="{REL_NS}">
+            <p:Relationship Id="rId1" Type="{HYPERLINK_NS}" TargetMode="External"></p:Relationship>
+            <Relationship Type="{HYPERLINK_NS}" TargetMode="External" Target="a"/>
+            <p:Relationship Id="rId3" TargetMode="External" Target="b"/>
+            <Relationship Id="rId4" Type="{HYPERLINK_NS}" TargetMode="External" Target="c"/>
+            </Relationships>"#
+        );
+        let rels = sheet_relationships(&xml);
+        assert_eq!(rels.get_relationship_list().len(), 1);
+        assert_eq!(rels.get_relationship_list()[0].get_id(), "rId4");
     }
 }

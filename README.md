@@ -1,13 +1,16 @@
-# umya-spreadsheet
+# office2pdf-umya-spreadsheet
 ![Result Image](./images/title.png)
 
-[![Crates.io](https://img.shields.io/crates/v/umya-spreadsheet)](https://crates.io/crates/umya-spreadsheet)
-![Github CI](https://github.com/MathNya/umya-spreadsheet/actions/workflows/rust.yml/badge.svg)
-[![Crates.io](https://img.shields.io/crates/l/umya-spreadsheet)](https://github.com/MathNya/umya-spreadsheet#license)
+[![Crates.io](https://img.shields.io/crates/v/office2pdf-umya-spreadsheet)](https://crates.io/crates/office2pdf-umya-spreadsheet)
+![Github CI](https://github.com/developer0hye/umya-spreadsheet/actions/workflows/rust.yml/badge.svg?branch=office2pdf-crate)
+[![Crates.io](https://img.shields.io/crates/l/office2pdf-umya-spreadsheet)](https://github.com/MathNya/umya-spreadsheet#license)
 [![GitHub Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=ff69b4)](https://github.com/sponsors/MathNya)
 
 ## Description
-**umya-spreadsheet** is a library written in pure Rust to read and write xlsx file.
+This fork of [umya-spreadsheet 2.3.3](https://github.com/MathNya/umya-spreadsheet)
+carries XLSX reader fixes for office2pdf. The `office2pdf-crate` branch
+resolves workbook and worksheet links by the package relationships namespace,
+including prefixed elements and paired tags.
 
 ## Chatting
 ### The chat will be closed.
@@ -15,20 +18,22 @@
 
 Please mention in issues if you have any questions.
 
-## Update details
-### ver 2.3.2
-#### Bug Fixed #290,#291
-
 ## Usage
 ### Installation
-Add the following code to Cargo.toml
+
+To test the reader in this branch, check out `office2pdf-crate` in an
+`umya-spreadsheet` directory next to your project. Add this dependency
+to your project's `Cargo.toml`.
+
 ```toml
 [dependencies]
-umya-spreadsheet = "2.3.3"
-
-# WebAssembly support
-umya-spreadsheet = { version = "2.3.3", features = ["js"] }
+umya-spreadsheet = { package = "office2pdf-umya-spreadsheet", path = "../umya-spreadsheet" }
 ```
+
+For WebAssembly, add `features = ["js"]` inside the same dependency table.
+For a published version, replace the path with the desired
+[crate version](https://crates.io/crates/office2pdf-umya-spreadsheet).
+An unreleased reader change requires the checkout.
 
 Add the following code to main.rs
 ```rust
