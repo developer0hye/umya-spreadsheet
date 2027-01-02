@@ -103,9 +103,8 @@ pub fn read<P: AsRef<Path>>(path: P) -> Result<Spreadsheet, XlsxError> {
     read_reader(file, true)
 }
 
-/// lazy read spreadsheet file.
-/// Delays the loading of the worksheet until it is needed.
-/// When loading a file with a large amount of data, response improvement can be expected.
+/// Reads the workbook and worksheet bytes, deferring worksheet deserialization.
+/// Call `read_sheet` before borrowing a worksheet with `get_sheet`.
 /// # Arguments
 /// * `path` - file path to read.
 /// # Return value
@@ -114,6 +113,8 @@ pub fn read<P: AsRef<Path>>(path: P) -> Result<Spreadsheet, XlsxError> {
 /// ```
 /// let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
 /// let mut book = umya_spreadsheet::reader::xlsx::lazy_read(path).unwrap();
+/// book.read_sheet(0);
+/// let sheet = book.get_sheet(&0).unwrap();
 /// ```
 #[inline]
 pub fn lazy_read(path: &Path) -> Result<Spreadsheet, XlsxError> {

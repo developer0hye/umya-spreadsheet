@@ -9,9 +9,12 @@
 //! let mut book = reader::xlsx::read(path).unwrap();
 //! // or
 //! // lazy reader
-//! //  Delays the loading of the worksheet until it is needed.//! //  When loading a file with a large amount of data, response improvement can be expected.
+//! // Lazy mode reads worksheet bytes but defers deserialization.
 //! let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
 //! let mut book = reader::xlsx::lazy_read(path).unwrap();
+//! let default_style = book.get_cell_style_by_index(0);
+//! book.read_sheet(0);
+//! let cell_style = book.get_sheet(&0).unwrap().get_style("A1");
 //! // or
 //! // new file
 //! let mut book = new_file();
@@ -41,12 +44,12 @@
 //!
 //! // change value
 //! book.get_sheet_by_name_mut("Sheet2").unwrap().get_cell_mut("A1").set_value("TEST1");
-//! book.get_sheet_by_name_mut("Sheet2").unwrap().get_cell_mut("B2").set_value_from_i32(1);
-//! book.get_sheet_by_name_mut("Sheet2").unwrap().get_cell_mut("C3").set_value_from_bool(true);
+//! book.get_sheet_by_name_mut("Sheet2").unwrap().get_cell_mut("B2").set_value_number(1);
+//! book.get_sheet_by_name_mut("Sheet2").unwrap().get_cell_mut("C3").set_value_bool(true);
 //! // or
 //! book.get_sheet_mut(&1).unwrap().get_cell_mut((1, 1)).set_value("TEST1");
-//! book.get_sheet_mut(&1).unwrap().get_cell_mut((2, 2)).set_value_from_i32(1));
-//! book.get_sheet_mut(&1).unwrap().get_cell_mut((3, 3)).set_value_from_bool(true));
+//! book.get_sheet_mut(&1).unwrap().get_cell_mut((2, 2)).set_value_number(1);
+//! book.get_sheet_mut(&1).unwrap().get_cell_mut((3, 3)).set_value_bool(true);
 //! ```
 //! ### Read value
 //! ```rust
@@ -112,8 +115,8 @@
 //! let _ = book.new_sheet("Sheet2");
 //!
 //! // writer
-//! let path = std::path::Path::new("C:/spread_test_data/ccc.xlsx");
-//! let _ = writer::xlsx::write(&book, path);
+//! let path = std::path::Path::new("./tests/result_files/ccc.xlsx");
+//! writer::xlsx::write(&book, path).unwrap();
 //! ```
 
 #![allow(warnings)]

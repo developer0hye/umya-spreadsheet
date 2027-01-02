@@ -8,6 +8,7 @@ use crate::structs::Cells;
 use crate::structs::DefinedName;
 use crate::structs::Properties;
 use crate::structs::SharedStringTable;
+use crate::structs::Style;
 use crate::structs::Stylesheet;
 use crate::structs::WorkbookProtection;
 use crate::structs::WorkbookView;
@@ -297,6 +298,17 @@ impl Spreadsheet {
     #[inline]
     pub fn get_code_name(&self) -> Option<&str> {
         self.code_name.get_value()
+    }
+
+    /// Borrows the style at a zero-based `cellXfs` index in the workbook's
+    /// stylesheet. Returns `None` for an absent entry.
+    ///
+    /// Index zero provides the default cell format even when no cell names it
+    /// explicitly. For an imported workbook the table is available before lazy
+    /// sheets are deserialized. Editing individual cells leaves the table unchanged.
+    #[inline]
+    pub fn get_cell_style_by_index(&self, index: usize) -> Option<&Style> {
+        self.stylesheet.get_style_ref(index)
     }
 
     /// (This method is crate only.)
