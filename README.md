@@ -30,7 +30,15 @@ to your project's `Cargo.toml`.
 umya-spreadsheet = { package = "office2pdf-umya-spreadsheet", path = "../umya-spreadsheet" }
 ```
 
-For WebAssembly, add `features = ["js"]` inside the same dependency table.
+For `wasm32-unknown-unknown`, add `features = ["js"]` to the
+`umya-spreadsheet` dependency above. If your dependency graph includes
+`ahash` 0.8.12 with `getrandom` 0.3, enable its JavaScript backend too.
+
+```toml
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.3", features = ["wasm_js"] }
+```
+
 For a published version, replace the path with the desired
 [crate version](https://crates.io/crates/office2pdf-umya-spreadsheet).
 An unreleased reader change requires the checkout.
@@ -45,11 +53,15 @@ let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
 let mut book = umya_spreadsheet::reader::xlsx::read(path).unwrap();
 ```
 ### Read file (Lazy)
-Delays the loading of the worksheet until it is needed.  
-When loading a file with a large amount of data, response improvement can be expected.
+Lazy mode reads the worksheet bytes and defers deserializing them. Call
+`read_sheet(0)` before borrowing the first worksheet with `get_sheet(&0)`.
 ```rust
 let path = std::path::Path::new("./tests/test_files/aaa.xlsx");
 let mut book = umya_spreadsheet::reader::xlsx::lazy_read(path).unwrap();
+let default_style = book.get_cell_style_by_index(0);
+book.read_sheet(0);
+let sheet = book.get_sheet(&0).unwrap();
+let cell_style = sheet.get_style("A1");
 ```
 ### New file
 ```rust
@@ -77,17 +89,15 @@ let _ = umya_spreadsheet::writer::xlsx::set_password(&from_path, &to_path, "pass
 ```
 ### Read Value
 ```rust
-let mut book = umya_spreadsheet::new_file();
-book.get_sheet_by_name("Sheet1").unwrap().get_cell("A1").get_value();
-book.get_sheet_by_name("Sheet1").unwrap().get_cell((1, 1)).get_value();
-book.get_sheet_by_name("Sheet1").unwrap().get_cell((&1, &1)).get_value();
-book.get_sheet_mut(0).unwrap().get_cell((&1, &1)).get_value();
+let book = umya_spreadsheet::new_file();
+let sheet = book.get_sheet_by_name("Sheet1").unwrap();
+assert_eq!(sheet.get_value("A1"), sheet.get_value((1, 1)));
 ```
 ### Change Value
 ```rust
 let mut book = umya_spreadsheet::new_file();
 book.get_sheet_by_name_mut("Sheet1").unwrap().get_cell_mut("A1").set_value("TEST1");
-book.get_sheet_mut(0).unwrap().get_cell_mut("A1").set_value("TEST2");
+book.get_sheet_mut(&0).unwrap().get_cell_mut("A1").set_value("TEST2");
 ```
 ### Move Values
 ```rust
@@ -96,6 +106,13 @@ let row = 10;
 let column = 2;
 book.get_sheet_by_name_mut("Sheet1").unwrap().move_range(range, &row, &column);
 ```
+### Read a workbook cell format
+
+On this branch, `book.get_cell_style_by_index(0)` borrows the default
+`cellXfs` entry as an `Option<&Style>`. This also works before deserializing
+worksheets in lazy mode. An out-of-range index gives `None`. Use
+`sheet.get_style("A1")` for a cell's own style, including in-memory edits.
+
 ### Change Style
 ```rust
 let mut book = umya_spreadsheet::new_file();
@@ -136,7 +153,7 @@ let mut book = umya_spreadsheet::new_file();
 let _ = book.new_sheet("Sheet2");
 update_excel(&mut book);
 
-fn update_excel(book: &mut Spreadsheet) {
+fn update_excel(book: &mut umya_spreadsheet::Spreadsheet) {
    book.get_sheet_by_name_mut("Sheet2").unwrap().get_cell_mut("A1").set_value("Test"); 
 }
 ```
